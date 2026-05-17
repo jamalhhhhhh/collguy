@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bounce Art</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #080810;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    gap: 16px;
+  }
+  canvas { display: block; border-radius: 50%; }
+  #controls { display: flex; gap: 8px; }
+  button {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.45);
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 5px 14px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
+  #count {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: rgba(255,255,255,0.18);
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div id="count">BOUNCES: <span id="num">0</span></div>
+<canvas id="c"></canvas>
+<div id="controls">
+  <button id="btn-clear">Clear</button>
+  <button id="btn-color">Rainbow</button>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const SIZE = 380;
+canvas.width = SIZE;
+canvas.height = SIZE;
+
+const CX = SIZE / 2;
+const CY = SIZE / 2;
+const RING_R = SIZE * 0.44;
+const BALL_R = SIZE * 0.038;
+const GRAVITY = 0.13;
+
+let ball = { x: CX, y: CY - RING_R * 0.3, vx: 5.5, vy: -4.2 };
+
+// All wall contact points — each line goes from here to ball every frame
+let anchors = [];
+
+let bounceCount = 0;
+let hue = 200;
+let colorMode = 'rainbow';
+const colorModes = ['rainbow', 'mono', 'fire'];
+let colorIdx = 0;
+
+function lineColor(h, alpha) {
+  if (colorMode === 'rainbow') return `hsla(${h}, 90%, 65%, ${alpha})`;
+  if (colorMode === 'mono')    return `rgba(160, 200, 255, ${alpha})`;
+  if (colorMode === 'fire')    return `hsla(${h % 55 + 5}, 100%, 60%, ${alpha})`;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+
+  // Background
+  ctx.beginPath();
+  ctx.arc(CX, CY, RING_R, 0, Math.PI * 2);
+  ctx.fillStyle = '#0b0b18';
+  ctx.fill();
+
+  // Every anchor draws a live line to the current ball position
+  for (const a of anchors) {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(ball.x, ball.y);
+    ctx.strokeStyle = lineColor(a.hue, 0.7);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Dot on wall
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = lineColor(a.hue, 0.9);
+    ctx.fill();
+  }
+
+  // Ring
+  ctx.beginPath();
+  ctx.arc(CX, CY, RING_R, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(110, 150, 255, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#5577ff';
+  ctx.shadowBlur = 12;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Ball glow
+  const bglow = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, BALL_R * 2.5);
+  bglow.addColorStop(0, 'rgba(160,200,255,0.3)');
+  bglow.addColorStop(1, 'rgba(80,120,255,0)');
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, BALL_R * 2.5, 0, Math.PI * 2);
+  ctx.fillStyle = bglow;
+  ctx.fill();
+
+  // Ball sphere
+  const sg = ctx.createRadialGradient(
+    ball.x - BALL_R * 0.3, ball.y - BALL_R * 0.35, BALL_R * 0.05,
+    ball.x, ball.y, BALL_R
+  );
+  sg.addColorStop(0, '#ffffff');
+  sg.addColorStop(0.45, '#aaccff');
+  sg.addColorStop(1, '#3355bb');
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+  ctx.fillStyle = sg;
+  ctx.shadowColor = '#88aaff';
+  ctx.shadowBlur = 14;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function update() {
+  ball.vy += GRAVITY;
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  const dx = ball.x - CX;
+  const dy = ball.y - CY;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const limit = RING_R - BALL_R;
+
+  if (dist >= limit) {
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    ball.x = CX + nx * limit;
+    ball.y = CY + ny * limit;
+
+    const dot = ball.vx * nx + ball.vy * ny;
+    ball.vx -= 2 * dot * nx;
+    ball.vy -= 2 * dot * ny;
+
+    // Random nudge
+    const angle = Math.atan2(ball.vy, ball.vx);
+    const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+    ball.vx = Math.cos(angle + (Math.random() - 0.5) * 0.4) * speed;
+    ball.vy = Math.sin(angle + (Math.random() - 0.5) * 0.4) * speed;
+
+    // Keep speed alive
+    const spd = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+    if (spd < 5.5) {
+      ball.vx = (ball.vx / spd) * 5.5;
+      ball.vy = (ball.vy / spd) * 5.5;
+    }
+
+    // Add this wall point as a new anchor
+    anchors.push({
+      x: CX + nx * RING_R,
+      y: CY + ny * RING_R,
+      hue
+    });
+
+    hue = (hue + 22) % 360;
+    bounceCount++;
+    document.getElementById('num').textContent = bounceCount;
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  anchors = [];
+  bounceCount = 0;
+  document.getElementById('num').textContent = 0;
+});
+
+document.getElementById('btn-color').addEventListener('click', function () {
+  colorIdx = (colorIdx + 1) % colorModes.length;
+  colorMode = colorModes[colorIdx];
+  const labels = { rainbow: 'Rainbow', mono: 'Mono', fire: 'Fire' };
+  this.textContent = labels[colorMode];
+});
+</script>
+</body>
+</html>
